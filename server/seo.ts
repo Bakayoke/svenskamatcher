@@ -346,28 +346,28 @@ export async function injectSeoHtml(indexHtml: string, pathname: string): Promis
   })
 
   let html = indexHtml
-  html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(data.title)}</title>`)
+  html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(data.title)}</title>`)
   html = html.replace(
     /<meta\s+name="description"\s+content="[^"]*"\s*\/>/,
-    `<meta name="description" content="${esc(data.description)}" />`,
+    () => `<meta name="description" content="${esc(data.description)}" />`,
   )
   html = html.replace(
     /<link\s+rel="canonical"\s+href="[^"]*"\s*\/>/,
-    `<link rel="canonical" href="${esc(data.canonical)}" />`,
+    () => `<link rel="canonical" href="${esc(data.canonical)}" />`,
   )
   html = html.replace(
     /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/,
-    `<meta property="og:title" content="${esc(data.title)}" />`,
+    () => `<meta property="og:title" content="${esc(data.title)}" />`,
   )
   html = html.replace(
     /<meta\s+property="og:description"\s+content="[^"]*"\s*\/>/,
-    `<meta property="og:description" content="${esc(data.description)}" />`,
+    () => `<meta property="og:description" content="${esc(data.description)}" />`,
   )
   html = html.replace(
     /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/,
-    `<meta property="og:url" content="${esc(data.canonical)}" />`,
+    () => `<meta property="og:url" content="${esc(data.canonical)}" />`,
   )
-  html = html.replace('<div id="root"></div>', `${seoBlock}\n    <div id="root"></div>`)
+  html = html.replace('<div id="root"></div>', () => `${seoBlock}\n    <div id="root"></div>`)
   return html
 }
 
