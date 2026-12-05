@@ -15,6 +15,20 @@ export interface Env {
   GOOGLE_SITE_VERIFICATION?: string
   /** Cloudflare Web Analytics site token (beacon). */
   CF_WEB_ANALYTICS_TOKEN?: string
+  SCOUT_ASK_LIMITER?: RateLimit
+  SCOUT_ALONG_LIMITER?: RateLimit
+}
+
+type RateLimit = { limit(opts: { key: string }): Promise<{ success: boolean }> }
+
+/** Cloudflare rate-limit binding (shared across isolates); in-memory fallback in dev. */
+async function allowed(limiter: RateLimit | undefined, ip: string, fallback: () => boolean) {
+  if (!limiter) return fallback()
+  try {
+    return (await limiter.limit({ key: ip })).success
+  } catch {
+    return fallback()
+  }
 }
 
 const askHits = new Map<string, { count: number; resetAt: number }>()
@@ -69,7 +83,7 @@ function injectWebAnalytics(html: string, env: Env): string {
   if (!token || html.includes('cloudflareinsights.com/beacon')) return html
   const beacon = JSON.stringify({ token, spa: true })
   const snippet = `<!-- Cloudflare Web Analytics --><script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${beacon}'></script><!-- End Cloudflare Web Analytics -->`
-  if (html.includes('</body>')) return html.replace('</body>', `${snippet}\n</body>`)
+  if (html.includes('</body>')) return html.replace('</body>', () => `${snippet}\n</body>`)
   return `${html}\n${snippet}`
 }
 
@@ -88,7 +102,7 @@ async function seoPage(request: Request, env: Env, pathname: string) {
     const token = env.GOOGLE_SITE_VERIFICATION.trim()
     html = html.replace(
       '</head>',
-      `<meta name="google-site-verification" content="${token}" />\n  </head>`,
+      () => `<meta name="google-site-verification" content="${token}" />\n  </head>`,
     )
   }
   return htmlResponse(html, env, {
@@ -182,7 +196,7 @@ export default {
       request.method === 'POST'
     ) {
       try {
-        if (!rateLimitAsk(clientIp(request))) {
+        if (!(await allowed(env.SCOUT_ASK_LIMITER, clientIp(request), () => rateLimitAsk(clientIp(request))))) {
           return json({ error: 'För många frågor – försök igen senare.' }, { status: 429 })
         }
         const body = (await request.json()) as Record<string, unknown>
@@ -201,6 +215,9 @@ export default {
       request.method === 'POST'
     ) {
       try {
+        if (!(await allowed(env.SCOUT_ALONG_LIMITER, clientIp(request), () => rateLimitAsk(`along:${clientIp(request)}`, 60)))) {
+          return json({ error: 'För många sökningar – försök igen om en minut.' }, { status: 429 })
+        }
         const body = (await request.json()) as Record<string, unknown>
         const ctx = parseScoutContext(body)
         const result = await runScoutTool(
@@ -268,7 +285,7 @@ export default {
       const token = env.GOOGLE_SITE_VERIFICATION.trim()
       html = html.replace(
         '</head>',
-        `<meta name="google-site-verification" content="${token}" />\n  </head>`,
+        () => `<meta name="google-site-verification" content="${token}" />\n  </head>`,
       )
     }
     return htmlResponse(html, env, {

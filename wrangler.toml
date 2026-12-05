@@ -19,3 +19,14 @@ run_worker_first = ["/api/*", "/sitemap.xml", "/.well-known/*", "/idag", "/imorg
 
 [ai]
 binding = "AI"
+
+# Shared per-IP limits for the scout endpoints (AI + routing cost money).
+[[ratelimits]]
+name = "SCOUT_ASK_LIMITER"
+namespace_id = "2101"
+simple = { limit = 6, period = 60 }
+
+[[ratelimits]]
+name = "SCOUT_ALONG_LIMITER"
+namespace_id = "2102"
+simple = { limit = 15, period = 60 }
