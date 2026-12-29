@@ -23,14 +23,16 @@ export type VenueMeta = {
 }
 
 const MAX_GEOCODE = 28
+const NO_LOCATIONS: string[] = []
 
 export function useVenueEnrichment(
   games: FlatGame[],
   base: BasePlace | null,
-  extraLocations: string[] = [],
+  extraLocations: string[] = NO_LOCATIONS,
 ) {
   const [geoCache, setGeoCache] = useState<VenueGeoCache>(() => loadVenueGeoCache())
   const [weatherByGame, setWeatherByGame] = useState<Record<number, WeatherAtKickoff>>({})
+  const geoCacheRef = useRef(geoCache)
   const queueRef = useRef(new Set<string>())
   const weatherFetched = useRef(new Set<number>())
 
@@ -57,35 +59,37 @@ export function useVenueEnrichment(
     ;(async () => {
       for (const loc of locations) {
         const key = loc.toLowerCase()
-        if (geoCache[key] || queueRef.current.has(key)) continue
+        if (cancelled) return
+        if (geoCacheRef.current[key] || queueRef.current.has(key)) continue
         queueRef.current.add(key)
         try {
           const point = await fetchGeocode(loc)
-          if (cancelled) return
           if (!point) continue
-          setGeoCache((prev) => {
-            const next = {
-              ...prev,
-              [key]: { lat: point.lat, lon: point.lon, label: point.label },
-            }
-            saveVenueGeoCache(next)
-            return next
-          })
+          // Keep the result even if the list changed meanwhile: a newer run
+          // skips venues already in the queue and would never fetch it again.
+          const next = {
+            ...geoCacheRef.current,
+            [key]: { lat: point.lat, lon: point.lon, label: point.label },
+          }
+          geoCacheRef.current = next
+          saveVenueGeoCache(next)
+          setGeoCache(next)
         } catch {
-          // Ignore geocode failures; leave unmapped.
+          // Leave unmapped, but allow a retry on the next run.
+          queueRef.current.delete(key)
         }
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [locations, geoCache])
+  }, [locations])
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const next: Record<number, WeatherAtKickoff> = {}
       for (const g of games.slice(0, 24)) {
+        if (cancelled) return
         const loc = g.location?.trim()
         if (!loc) continue
         const geo = geoCache[loc.toLowerCase()]
@@ -94,14 +98,10 @@ export function useVenueEnrichment(
         weatherFetched.current.add(g.gameId)
         try {
           const w = await fetchWeather(geo.lat, geo.lon, g.date)
-          if (cancelled) return
-          next[g.gameId] = w
+          setWeatherByGame((prev) => ({ ...prev, [g.gameId]: w }))
         } catch {
           weatherFetched.current.delete(g.gameId)
         }
-      }
-      if (!cancelled && Object.keys(next).length > 0) {
-        setWeatherByGame((prev) => ({ ...prev, ...next }))
       }
     })()
     return () => {

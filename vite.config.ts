@@ -97,7 +97,7 @@ function matchesApiPlugin(): Plugin {
           if (url.pathname.startsWith('/api/geocode')) {
             const q = url.searchParams.get('q') ?? ''
             const point = await geocodePlace(q)
-            res.setHeader('Cache-Control', 'public, max-age=86400')
+            res.setHeader('Cache-Control', `public, max-age=${point ? 86400 : 600}`)
             sendJson(res, 200, { point })
             return
           }

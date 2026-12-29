@@ -8,6 +8,7 @@
     "api": "tsx server/index.ts",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "node --import tsx --test test/*.test.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts",
     "deploy": "npm run build && wrangler deploy",

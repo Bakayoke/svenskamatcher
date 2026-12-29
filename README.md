@@ -54,6 +54,7 @@ npm run dev
 | --------------- | -------------------------- |
 | `npm run dev`   | Lokal frontend + API       |
 | `npm run build` | Bygg frontend              |
+| `npm test`      | Enhetstester               |
 | `npm run deploy`| Bygg + deploy till Cloudflare |
 
 ## Filter

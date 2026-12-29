@@ -2672,14 +2672,6 @@ function ScoreBoard({
     )
   }
 
-  if (game.status === 4) {
-    return (
-      <div className="score score-pending" aria-label="Uppskjuten">
-        <span className="score-tag">UPPSKJUTEN</span>
-      </div>
-    )
-  }
-
   return (
     <div className="score score-pending" aria-label="Ej spelad">
       <span className="vs">vs</span>

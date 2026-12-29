@@ -1,4 +1,5 @@
 import type { FlatGame } from './filters'
+import { isFinishedStatus } from './types'
 
 /** Kickoff strings from SvFF look like `2026-08-21T19:00:00` (local SE wall clock). */
 export function parseKickoff(dateStr: string): Date {
@@ -17,14 +18,19 @@ export function parseKickoff(dateStr: string): Date {
 export type MatchPhase = 'live' | 'soon' | 'later' | 'done' | 'other'
 
 const SOON_MS = 2 * 60 * 60 * 1000
+const LIVE_WINDOW_MS = 3 * 60 * 60 * 1000
 
 export function matchPhase(game: Pick<FlatGame, 'status' | 'date'>, now = new Date()): MatchPhase {
-  if (game.status === 2 || game.status === 3) return 'live'
-  if (game.status === 1 || game.status === 0 || game.status === 4) return 'done'
+  if (game.status === 0 || isFinishedStatus(game.status)) return 'done'
+  if (game.status === 2 || game.status === 3) {
+    // Unplayed matches can keep status 3 for months, so don't call those live.
+    const elapsed = now.getTime() - parseKickoff(game.date).getTime()
+    return elapsed < LIVE_WINDOW_MS ? 'live' : 'done'
+  }
   if (game.status === 5) {
     const kickoff = parseKickoff(game.date).getTime()
     const delta = kickoff - now.getTime()
-    if (delta <= 0 && delta > -3 * 60 * 60 * 1000) return 'live' // likely started, status lag
+    if (delta <= 0 && delta > -LIVE_WINDOW_MS) return 'live' // likely started, status lag
     if (delta > 0 && delta <= SOON_MS) return 'soon'
     if (delta > SOON_MS) return 'later'
     return 'done'
@@ -97,7 +103,7 @@ export function filterByFocus(games: FlatGame[], focus: FocusMode, now = new Dat
     const phase = matchPhase(g, now)
     if (focus === 'live') return phase === 'live'
     if (focus === 'soon') return phase === 'live' || phase === 'soon'
-    if (focus === 'results') return phase === 'done' && g.status === 1
+    if (focus === 'results') return phase === 'done' && isFinishedStatus(g.status)
     // overview: hide finished youth noise less — show live, soon, later (not done)
     return phase === 'live' || phase === 'soon' || phase === 'later'
   })
