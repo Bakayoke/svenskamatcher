@@ -676,7 +676,8 @@
   color: var(--gold-deep);
 }
 
-.status-1 {
+.status-1,
+.status-4 {
   color: var(--ok);
 }
 

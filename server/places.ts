@@ -1,6 +1,7 @@
 /** Geocode (static cities → Open-Meteo → Nominatim) + weather (Open-Meteo). */
 
 import { lookupSwedishPlace } from './seCities.ts'
+import { looksLikeVenue, venueSearchNames } from './venueName.ts'
 
 export type GeoPoint = {
   lat: number
@@ -22,6 +23,7 @@ const geoCache = new Map<string, CacheEntry<GeoPoint | null>>()
 const weatherCache = new Map<string, CacheEntry<WeatherAtKickoff>>()
 
 const GEO_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const GEO_MISS_TTL_MS = 24 * 60 * 60 * 1000
 const WEATHER_TTL_MS = 60 * 60 * 1000
 const NOMINATIM_GAP_MS = 1100
 
@@ -70,7 +72,7 @@ async function geocodeOpenMeteo(q: string): Promise<GeoPoint | null> {
   url.searchParams.set('language', 'sv')
   url.searchParams.set('countryCode', 'SE')
   const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } })
-  if (!res.ok) return null
+  if (!res.ok) throw new Error(`Open-Meteo ${res.status}`)
   const data = (await res.json()) as {
     results?: Array<{ name: string; latitude: number; longitude: number; admin1?: string }>
   }
@@ -138,22 +140,28 @@ export async function geocodePlace(query: string): Promise<GeoPoint | null> {
     return point
   }
 
-  let point: GeoPoint | null = null
-  try {
-    point = await geocodeOpenMeteo(q)
-  } catch {
-    point = null
-  }
-  if (!point) {
-    try {
-      point = await geocodeNominatim(q)
-    } catch {
-      point = null
+  // Open-Meteo only knows towns, so "Strandvallen" would hit a namesake village.
+  const lookups = looksLikeVenue(q)
+    ? [geocodeNominatim, geocodeOpenMeteo]
+    : [geocodeOpenMeteo, geocodeNominatim]
+  let failed = false
+  for (const name of venueSearchNames(q)) {
+    for (const lookup of lookups) {
+      try {
+        const point = await lookup(name)
+        if (!point) continue
+        const hit = { ...point, query: q }
+        cacheSet(geoCache, key, hit, GEO_TTL_MS)
+        return hit
+      } catch {
+        failed = true
+      }
     }
   }
 
-  cacheSet(geoCache, key, point, GEO_TTL_MS)
-  return point
+  // A provider outage is not proof that the place is unknown.
+  if (!failed) cacheSet(geoCache, key, null, GEO_MISS_TTL_MS)
+  return null
 }
 
 /** Parallel geocode with static/Open-Meteo first (much faster than Nominatim queue). */

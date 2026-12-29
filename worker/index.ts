@@ -157,7 +157,7 @@ export default {
         const point = await geocodePlace(q)
         return json(
           { point },
-          { headers: { 'Cache-Control': 'public, max-age=86400' } },
+          { headers: { 'Cache-Control': `public, max-age=${point ? 86400 : 600}` } },
         )
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Okänt fel'
